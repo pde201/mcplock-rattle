@@ -64,3 +64,9 @@ bazel build :mcplock_kernel //check:mcplock_kernel_check //app:mcplock && ./baze
 ```
 
 Bootstrap log archived at `logs/rattle-bootstrap.log`.
+
+## License
+
+Copyright 2026 Prashant Deshpande. All rights reserved.
+
+This repository is published for research and benchmark reproducibility only. No license is granted to use, copy, modify, distribute, or build commercial products from this code. The upstream Rust CLI [`mcplock`](https://github.com/pde201/mcplock) is licensed separately under Apache-2.0.

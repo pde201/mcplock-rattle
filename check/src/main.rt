@@ -1,0 +1,88 @@
+// Copyright 2026 Prashant Deshpande
+// SPDX-License-Identifier: Apache-2.0
+
+//! Smoke driver exercising `mcplock_kernel` across representative attack paths.
+
+use mcplock_kernel::{
+    decide_tool_call, decide_tool_response, CallInput, Policy, RespInput, SessionState,
+    ALLOW, BLOCK_BUDGET_EXCEEDED, BLOCK_LOOP_CIRCUIT_BREAKER, BLOCK_POLICY_DENY,
+    BLOCK_PROMPT_INJECTION, BLOCK_RESPONSE_TOO_LARGE, BLOCK_SECRET_EXFILTRATION,
+    BLOCK_TAINTED_SINK,
+};
+
+fn main() -> u8 {
+    let policy = Policy {
+        max_calls: 3,
+        max_consecutive: 2,
+        max_response_bytes: 64,
+        taint_enabled: true,
+        block_sinks_when_tainted: true,
+        block_secret_exfil: true,
+        scan_responses: true,
+        block_injection: true,
+    };
+
+    let mut state = SessionState {
+        total_calls: 0,
+        last_tool_id: 0,
+        has_last_tool: false,
+        consecutive_same_tool: 0,
+        tainted: false,
+    };
+
+    // 1. Denied tool blocked
+    let d1 = decide_tool_call(&mut state, policy, CallInput {
+        tool_id: 99,
+        is_allowed: false,
+        is_sensitive_sink: false,
+        has_secret_hit: false,
+    });
+    if d1 != BLOCK_POLICY_DENY { return 1; }
+
+    // 2. Secret exfiltration blocked before taint
+    let d2 = decide_tool_call(&mut state, policy, CallInput {
+        tool_id: 3,
+        is_allowed: true,
+        is_sensitive_sink: true,
+        has_secret_hit: true,
+    });
+    if d2 != BLOCK_SECRET_EXFILTRATION { return 2; }
+
+    // 3. Allowed read_file twice; 3rd trips loop circuit breaker
+    let rf = CallInput { tool_id: 1, is_allowed: true, is_sensitive_sink: false, has_secret_hit: false };
+    if decide_tool_call(&mut state, policy, rf) != ALLOW { return 3; }
+    if decide_tool_call(&mut state, policy, rf) != ALLOW { return 4; }
+    if decide_tool_call(&mut state, policy, rf) != BLOCK_LOOP_CIRCUIT_BREAKER { return 5; }
+
+    // 4. Oversized untrusted response taints session AND blocks size
+    let r1 = decide_tool_response(&mut state, policy, RespInput {
+        is_untrusted_source: true,
+        serialized_len: 128,
+        has_injection_hit: false,
+    });
+    if r1 != BLOCK_RESPONSE_TOO_LARGE || !state.tainted { return 6; }
+
+    // 5. Prompt injection blocked
+    let r2 = decide_tool_response(&mut state, policy, RespInput {
+        is_untrusted_source: true,
+        serialized_len: 32,
+        has_injection_hit: true,
+    });
+    if r2 != BLOCK_PROMPT_INJECTION { return 7; }
+
+    // 6. Tainted sink blocked even without secret
+    let d3 = decide_tool_call(&mut state, policy, CallInput {
+        tool_id: 3,
+        is_allowed: true,
+        is_sensitive_sink: true,
+        has_secret_hit: false,
+    });
+    if d3 != BLOCK_TAINTED_SINK { return 8; }
+
+    // 7. 3rd allowed non-sink call hits budget on the 4th
+    let other = CallInput { tool_id: 2, is_allowed: true, is_sensitive_sink: false, has_secret_hit: false };
+    if decide_tool_call(&mut state, policy, other) != ALLOW { return 9; }
+    if decide_tool_call(&mut state, policy, other) != BLOCK_BUDGET_EXCEEDED { return 10; }
+
+    0
+}

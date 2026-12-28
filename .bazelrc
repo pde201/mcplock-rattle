@@ -1,0 +1,4 @@
+# Copyright 2026 Prashant Deshpande
+# SPDX-License-Identifier: Apache-2.0
+
+try-import %workspace%/../rattle/rattle/user.bazelrc

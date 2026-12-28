@@ -1,0 +1,13 @@
+# Copyright 2026 Prashant Deshpande
+# SPDX-License-Identifier: Apache-2.0
+
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "mcplock",
+    o3 = True,
+    deps = [
+        "//:mcplock_kernel",
+        "@rattle//library/std",
+    ],
+)

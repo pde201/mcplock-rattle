@@ -1,0 +1,57 @@
+-- Copyright 2026 Prashant Deshpande
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Pure mathematical specification mirroring `src/lib.rt`.
+
+from Prim.Native.Nat use ℕ
+from Rattle.mcplock_kernel.types use CallInput, Policy, RespInput, SessionState
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+
+abbrev pub ALLOW : ℕ
+ALLOW = 0
+
+abbrev pub BLOCK_POLICY_DENY : ℕ
+BLOCK_POLICY_DENY = 1
+
+abbrev pub BLOCK_BUDGET_EXCEEDED : ℕ
+BLOCK_BUDGET_EXCEEDED = 2
+
+abbrev pub BLOCK_LOOP_CIRCUIT_BREAKER : ℕ
+BLOCK_LOOP_CIRCUIT_BREAKER = 3
+
+abbrev pub BLOCK_SECRET_EXFILTRATION : ℕ
+BLOCK_SECRET_EXFILTRATION = 4
+
+abbrev pub BLOCK_TAINTED_SINK : ℕ
+BLOCK_TAINTED_SINK = 5
+
+abbrev pub BLOCK_RESPONSE_TOO_LARGE : ℕ
+BLOCK_RESPONSE_TOO_LARGE = 6
+
+abbrev pub BLOCK_PROMPT_INJECTION : ℕ
+BLOCK_PROMPT_INJECTION = 7
+
+abbrev pub loop_blocked : SessionState → Policy → CallInput → Bool
+loop_blocked state policy input =
+  cond (state.has_last_tool && eqb state.last_tool_id input.tool_id)
+    (leb policy.max_consecutive state.consecutive_same_tool)
+    (eqb policy.max_consecutive 0)
+
+abbrev pub call_decision : SessionState → Policy → CallInput → ℕ
+call_decision state policy input =
+  cond (not input.is_allowed) BLOCK_POLICY_DENY
+    (cond (leb policy.max_calls state.total_calls) BLOCK_BUDGET_EXCEEDED
+      (cond (loop_blocked state policy input) BLOCK_LOOP_CIRCUIT_BREAKER
+        (cond (policy.block_secret_exfil && input.is_sensitive_sink && input.has_secret_hit)
+          BLOCK_SECRET_EXFILTRATION
+          (cond (policy.taint_enabled && policy.block_sinks_when_tainted && state.tainted && input.is_sensitive_sink)
+            BLOCK_TAINTED_SINK
+            ALLOW))))
+
+abbrev pub resp_decision : SessionState → Policy → RespInput → ℕ
+resp_decision state policy input =
+  cond (ltb policy.max_response_bytes input.serialized_len) BLOCK_RESPONSE_TOO_LARGE
+    (cond (policy.scan_responses && policy.block_injection && input.has_injection_hit)
+      BLOCK_PROMPT_INJECTION
+      ALLOW)

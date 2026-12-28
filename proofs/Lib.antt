@@ -1,0 +1,31 @@
+-- Copyright 2026 Prashant Deshpande
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Verified proof module for `mcplock_kernel`.
+-- All 12 obligations (including both u64 `overflow_add-*` bounds) are
+-- discharged against `Rattle.mcplock_kernel.crate.needs` by `grind_qf`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+use Rattle.mcplock_kernel.crate.needs as needs
+
+pub decide_tool_call {𝓁} : needs.decide_tool_call-needs {𝓁}
+decide_tool_call = record {
+  returns-then-not-is_allowed = λ known. grind_qf;
+  returns-then-total_calls-max_calls = λ known. grind_qf;
+  returns-then-consecutive_same_tool-max_consecutive = λ known. grind_qf;
+  overflow_add-next_consecutive = λ known. grind_qf;
+  returns-then-max_consecutive-eq0 = λ known. grind_qf;
+  returns-then-has_secret_hit = λ known. grind_qf;
+  returns-then-is_sensitive_sink = λ known. grind_qf;
+  overflow_add-total_calls = λ known. grind_qf;
+  returns = λ known. grind_qf;
+}
+
+pub decide_tool_response {𝓁} : needs.decide_tool_response-needs {𝓁}
+decide_tool_response = record {
+  returns-then-serialized_len-max_response_bytes = λ known. grind_qf;
+  returns-then-has_injection_hit = λ known. grind_qf;
+  returns = λ known. grind_qf;
+}
